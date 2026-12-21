@@ -1,0 +1,47 @@
+{
+  "name": "xindu-classroom",
+  "type": "module",
+  "private": true,
+  "version": "2.0.0",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "node scripts/build.js",
+    "start": "node server/index.js",
+    "dev": "npm run build && npm start",
+    "migrate": "node server/migrate.js",
+    "test": "node --test tests/*.test.js",
+    "test:live": "node tests/live.js",
+    "preview": "npm run build && node scripts/preview.js"
+  },
+  "dependencies": {
+    "cfb": "1.2.2",
+    "express": "5.2.1",
+    "fflate": "0.8.3",
+    "lucide-react": "0.562.0",
+    "pg": "8.16.3",
+    "react": "19.2.8",
+    "react-dom": "19.2.8",
+    "saxes": "6.0.0",
+    "sharp": "0.35.5"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "0.3.16",
+    "esbuild": "0.28.2",
+    "jsdom": "30.1.2"
+  },
+  "overrides": {
+    "tldts": "7.5.4",
+    "tldts-core": "7.5.4",
+    "@csstools/color-helpers": "6.1.2",
+    "@csstools/css-color-parser": "4.2.6",
+    "@csstools/css-parser-algorithms": "4.0.2",
+    "@csstools/css-tokenizer": "4.0.2",
+    "@csstools/css-calc": "3.4.3",
+    "whatwg-url": "17.3.0",
+    "tough-cookie": "6.1.0",
+    "lru-cache": "11.5.3",
+    "@asamuzakjp/css-color": "7.1.3"
+  }
+}

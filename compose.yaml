@@ -1,0 +1,41 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: scms
+      POSTGRES_USER: scms
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先运行 sh scripts/setup.sh}
+      TZ: Asia/Shanghai
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U scms -d scms"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+  server:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGDATABASE: scms
+      PGUSER: scms
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      APP_ORIGIN: ${APP_ORIGIN:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      INITIAL_PASSWORD: ${INITIAL_PASSWORD:-}
+      TZ: Asia/Shanghai
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:2020:2020"
+    healthcheck:
+      test: ["CMD","node","-e","fetch('http://127.0.0.1:2020/api/health').then(r=>{if(!r.ok)process.exit(1)})"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+volumes:
+  pgdata:
