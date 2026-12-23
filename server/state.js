@@ -1,11 +1,14 @@
 import { check, can, leader, today } from './common.js'
 import { wallet } from './lesson.js'
+import { orders } from './activities.js'
 
 export async function state(db, u, filter) {
   const { query } = db
   const role = filter.view || u.role
   check(can(u, role))
-  const terms = await query('SELECT id,title,starts::text,ends::text,active FROM terms ORDER BY id DESC')
+  const terms = await query(
+    'SELECT id,title,starts::text,ends::text,active,survey_open FROM terms ORDER BY id DESC',
+  )
   const term =
     leader(u) && filter.term ? terms.find((t) => t.id === +filter.term) : terms.find((t) => t.active)
   const data = {
@@ -13,7 +16,7 @@ export async function state(db, u, filter) {
     role,
     today: today(),
     term,
-    terms: leader(u) ? terms : [],
+    terms: leader(u) || role === 'head' ? terms : [],
     rooms: [],
     courses: [],
     tasks: [],
@@ -21,6 +24,9 @@ export async function state(db, u, filter) {
     ratings: [],
     lessons: [],
     roster: [],
+    answers: [],
+    orders: [],
+    balances: [],
   }
   if (role === 'admin') {
     data.users = await query(
@@ -36,6 +42,7 @@ export async function state(db, u, filter) {
     return data
   }
   if (role === 'student') data.wallet = await wallet(db, u.id)
+  if (role === 'head' || role === 'student') data.orders = await orders(db, u, role, term?.id)
   if (!term) return data
   if (leader(u))
     data.preview = (await db.one('SELECT preview FROM terms WHERE id=$1', [term.id])).preview
@@ -67,9 +74,21 @@ export async function state(db, u, filter) {
         JOIN rooms h ON c.term=h.term AND r.room=h.name WHERE c.term=$1 AND h.head_id=$2 AND r.for_head<>'' ORDER BY l.day DESC`,
         [term.id, u.id],
       )
-      return data
+      data.balances = await query(
+        `SELECT DISTINCT r.room,a.name,w.student,w.total,w.balance
+         FROM rooms h JOIN courses c ON c.term=h.term
+         JOIN roster r ON r.course=c.id AND r.room=h.name
+         JOIN accounts a ON a.id=r.student JOIN student_wallet w ON w.student=a.id
+         WHERE h.term=$1 AND h.head_id=$2 AND NOT a.deleted
+         ORDER BY r.room,w.total DESC,w.student`,
+        [term.id, u.id],
+      )
     }
   }
+  // 班主任切换历史相册时，待办、留言与班级星尘始终取当前班级。
+  const albumTerm = role === 'head' && filter.album ? terms.find((t) => t.id === +filter.album) : term
+  check(albumTerm, '学期不存在', 404)
+  if (role === 'head') data.albumTerm = albumTerm
   data.courses = await query(
     `SELECT c.*,
     (SELECT count(*)::int FROM roster WHERE course=c.id) AS size,
@@ -79,9 +98,17 @@ export async function state(db, u, filter) {
       ($3='teacher' AND EXISTS(SELECT 1 FROM teaching WHERE teacher=$4 AND course=c.id))
       OR ($3='student' AND EXISTS(SELECT 1 FROM roster WHERE student=$4 AND course=c.id)))
     ORDER BY c.id`,
-    [term.id, leader(u), role, u.id],
+    [albumTerm.id, leader(u) || role === 'head', role, u.id],
   )
   const ids = data.courses.map((c) => c.id)
+  if ((leader(u) && filter.report === '1') || role === 'student') {
+    data.surveyLoaded = true
+    data.answers = await query(
+      `SELECT course${leader(u) ? ',scores,suggestion,message' : ''} FROM survey_answers
+       WHERE course=ANY($1::int[]) AND ($2 OR student=$3) ORDER BY course,submitted DESC`,
+      [ids, leader(u), u.id],
+    )
+  }
   data.lessons = await query(
     `SELECT l.id,l.day::text,l.version,l.course,a.name AS author
     FROM lessons l LEFT JOIN accounts a ON l.author=a.id WHERE l.course=ANY($1::int[]) ORDER BY day DESC`,
@@ -101,7 +128,7 @@ export async function state(db, u, filter) {
   }
   if (role === 'teacher' || role === 'student') {
     data.ratings = await query(
-      `SELECT r.lesson,r.stars,r.for_student,l.course,l.day::text ${role === 'teacher' ? ',r.student,r.for_head' : ''}
+      `SELECT r.lesson,r.stars,r.dust,r.for_student,l.course,l.day::text ${role === 'teacher' ? ',r.student,r.for_head' : ''}
       FROM ratings r JOIN lessons l ON l.id=r.lesson WHERE l.course=ANY($1::int[]) AND ($2 OR r.student=$3) ORDER BY l.day DESC`,
       [ids, role === 'teacher', u.id],
     )

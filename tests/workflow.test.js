@@ -1,13 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { join } from 'node:path'
 import sharp from 'sharp'
 import { testApp } from './db.js'
 import { parseFiles } from '../server/import.js'
+const fixtures = process.env.SCMS_FIXTURES_DIR || '.'
 const files = fs
-  .readdirSync('.')
+  .readdirSync(fixtures)
   .filter((x) => /^2026.*申报表.xlsx$|^初[一二]选修课名单.*\.xls$/.test(x))
-  .map((name) => ({ name, data: fs.readFileSync(name).toString('base64') }))
+  .map((name) => ({ name, data: fs.readFileSync(join(fixtures, name)).toString('base64') }))
 const ok = async (client, path, b) => {
   const r = await client(path, b)
   assert.equal(r.status, 200, path + ' ' + r.data?.error)
@@ -149,15 +151,25 @@ test('账号、学期、合教、待办、图片权限、星尘与更正', async
   await ok(head, 'close', { ids: [absent.id], result: '病假，已核实' })
   const s = await ok(student, 'state')
   assert.equal(s.ratings.length, 2)
-  assert.equal(s.wallet.balance, 12)
+  assert.equal(s.wallet.balance, 6)
+  assert.equal(s.wallet.total, 6)
+  assert.deepEqual(
+    ids.map((id) => h.balances.find((b) => b.student === id).total),
+    [6, 0, 0, 6, 2],
+  )
   assert.equal(s.roster.length, 0)
   assert.ok(!JSON.stringify(s).includes('班主任专属'))
-  assert.equal((await ok(student, 'avatar', { avatar: 1 })).balance, 7)
-  assert.equal((await ok(student, 'avatar', { avatar: 1 })).balance, 7)
+  assert.equal((await ok(student, 'avatar', { avatar: 1 })).balance, 1)
+  assert.equal((await ok(student, 'avatar', { avatar: 1 })).balance, 1)
   assert.equal((await student('avatar', { avatar: 20 })).status, 400)
   rows.find((a) => a.student === ids[0]).stars = 5
   await ok(teacher2, 'lesson', { ...rec, version: 1 })
-  assert.equal((await ok(student, 'state')).wallet.balance, 6)
+  assert.deepEqual((await ok(student, 'state')).wallet, {
+    total: 4,
+    balance: 0,
+    shortfall: 1,
+    owned: [1],
+  })
   assert.equal((await ok(head, 'state?view=head')).tasks.length, 7)
   const data = (
     await sharp({ create: { width: 25, height: 30, channels: 3, background: 'blue' } })
@@ -167,7 +179,14 @@ test('账号、学期、合教、待办、图片权限、星尘与更正', async
   const { id } = await ok(teacher, 'upload', { course, day: today, data })
   assert.equal((await ok(student, 'photos/' + id))[0], 255)
   assert.equal((await outside('photos/' + id)).status, 403)
-  assert.equal((await otherHead('photos/' + id)).status, 403)
+  assert.equal((await ok(otherHead, 'photos/' + id))[0], 255)
+  const album = await ok(otherHead, 'state')
+  assert.equal(album.photos.length, 1)
+  assert.equal(album.courses.length, state.courses.length)
+  assert.deepEqual(
+    [album.tasks, album.notes, album.balances, album.roster, album.ratings],
+    [[], [], [], [], []],
+  )
   assert.equal((await ok(principal, 'state')).photos.length, 1)
   assert.equal((await ok(teacher, 'photos/' + id + '?thumb=1'))[0], 255)
   const snapshot = await db.dumpDataDir()
@@ -176,7 +195,8 @@ test('账号、学期、合教、待办、图片权限、星尘与更正', async
   const reloaded = reopened.browser()
   await ok(reloaded, 'login', { username: '测试生0', password: '12345678' })
   const after = await ok(reloaded, 'state')
-  assert.equal(after.wallet.balance, 6)
+  assert.equal(after.wallet.balance, 0)
+  assert.equal(after.wallet.total, 4)
   assert.equal(after.ratings.length, 2)
   assert.equal((await ok(reloaded, 'photos/' + id))[0], 255)
 })

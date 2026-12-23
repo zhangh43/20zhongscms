@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { BadgeCheck, MessageSquare, UserRoundX, Star, CheckCheck } from 'lucide-react'
-import { useApp, api, Toggle, Empty, labels, Notice, Seg, fmt, Chips } from './ui'
+import { BadgeCheck, MessageSquare, UserRoundX, Star, CheckCheck, Gift } from 'lucide-react'
+import { useApp, api, Toggle, Empty, labels, Notice, Seg, fmt, Chips, Sheet, SearchBox } from './ui'
+import { gifts } from '../shared/catalog'
 
 const absenceReasons = [
   '病假',
@@ -162,6 +163,7 @@ export function Head() {
   }
   return (
     <div className="stack">
+      {tab === 'todo' && <Deliveries />}
       <div className="row spread wrap">
         <Toggle />
         <small>{s.rooms.map((h) => h.name).join('、') || '暂未分配班级'}</small>
@@ -231,10 +233,125 @@ export function Head() {
               />
             ))
           ) : (
-            <Empty Icon={BadgeCheck} text={tab === 'todo' ? '暂无待处理事项' : '暂无处理记录'} />
+            <Empty Icon={BadgeCheck} text={tab === 'todo' ? '暂无课堂待办' : '暂无处理记录'} />
           )}
         </>
       )}
+    </div>
+  )
+}
+
+function Deliveries({ history = false }) {
+  const { s, notify, reload } = useApp()
+  const [item, pick] = useState(null),
+    [busy, wait] = useState(false),
+    [error, fail] = useState('')
+  const list = s.orders.filter((g) => !!g.delivered === history)
+  if (!list.length) return null
+  async function deliver() {
+    if (busy) return
+    wait(true)
+    try {
+      await api('deliver', { id: item.id })
+      pick(null)
+      await reload()
+      notify('已记录发放 · ' + item.name + ' · ' + gifts[item.gift].name)
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className="panel deliveries">
+      <h3 className="row tight">
+        <Gift size={20} />
+        {history ? '本学期已发放' : '实物待发放'} · {list.length}
+      </h3>
+      {list.map((g) => (
+        <div key={g.id} className="line row spread">
+          <div className="grow">
+            <b>
+              {g.name} · {gifts[g.gift].name}
+            </b>
+            <small>
+              {g.room} · {g.price} 星尘 · #{g.id}
+            </small>
+            <small>{history ? g.delivered + ' 发放' : g.created + ' 兑换'}</small>
+          </div>
+          {!history && (
+            <button
+              className="soft"
+              onClick={() => {
+                fail('')
+                pick(g)
+              }}
+            >
+              登记发放
+            </button>
+          )}
+        </div>
+      ))}
+      {item && (
+        <Sheet close={() => !busy && pick(null)} title="确认礼品已发放">
+          <div className="stack">
+            <p>
+              已将一份{gifts[item.gift].name}交给{item.room}的{item.name}吗？
+            </p>
+            <small>
+              {item.title} · 兑换单 #{item.id} · {item.created}
+            </small>
+            <Notice>{error}</Notice>
+            <button className="primary" disabled={busy} onClick={deliver}>
+              确认已发放
+            </button>
+          </div>
+        </Sheet>
+      )}
+    </section>
+  )
+}
+
+export function ClassDust() {
+  const { s } = useApp()
+  const [q, set] = useState('')
+  const rows = s.balances.filter((r) => (r.name + r.room).includes(q.trim()))
+  return (
+    <div className="stack roomy">
+      <Deliveries />
+      <section className="panel stack">
+        <div>
+          <h3>学生星尘 · {s.balances.length} 人</h3>
+          <small>按本学期班级显示历次所得，兑换头像和礼品只扣剩余星尘。</small>
+        </div>
+        <SearchBox placeholder="搜索学生或班级" value={q} set={set} />
+        {!rows.length ? (
+          <Empty text={q ? '没有匹配的学生' : '暂无班级学生'} />
+        ) : (
+          <table className="dust-table">
+            <thead>
+              <tr>
+                <th>学生</th>
+                <th>总计星尘</th>
+                <th>剩余星尘</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.room + '-' + r.student}>
+                  <td>
+                    <b>{r.name}</b>
+                    <small>{r.room}</small>
+                  </td>
+                  <td>{r.total}</td>
+                  <td>{r.balance}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </section>
+      <Deliveries history />
     </div>
   )
 }

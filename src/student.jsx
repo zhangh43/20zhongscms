@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { Sparkles, ImageDown } from 'lucide-react'
+import { Sparkles, ImageDown, Award, Notebook, PenLine, ClipboardList, ChevronRight } from 'lucide-react'
+import { gifts } from '../shared/catalog'
 import {
   useApp,
   api,
@@ -13,6 +14,7 @@ import {
   Crest,
   className,
   kinds,
+  Seg,
 } from './ui'
 const avatars = [
   '校徽',
@@ -70,6 +72,16 @@ export function Student() {
           {s.wallet.balance} 星尘
         </span>
       </button>
+      {s.term?.survey_open && s.courses.length > s.answers.length && (
+        <button className="panel row left survey-item" onClick={() => go('survey')}>
+          <ClipboardList color="var(--accent)" />
+          <div className="grow">
+            <h3>期末问卷已开放</h3>
+            <small>还有 {s.courses.length - s.answers.length} 门课程待填写</small>
+          </div>
+          <ChevronRight size={18} />
+        </button>
+      )}
       <Toggle />
       {courses.length ? (
         <div className="course-grid">
@@ -81,7 +93,7 @@ export function Student() {
                   {ratings.length
                     ? ratings.length +
                       ' 节课 · 获得 ' +
-                      ratings.reduce((a, r) => a + r.stars, 0) +
+                      ratings.reduce((a, r) => a + r.dust, 0) +
                       ' 星尘'
                     : '暂无评价'}
                   　查看详情
@@ -107,6 +119,7 @@ export function Student() {
                   <div className="row spread">
                     <span>{r.day}</span>
                     <b className={r.stars ? 'gold' : 'red'}>{r.stars ? '★'.repeat(r.stars) : '缺勤'}</b>
+                    <small>+{r.dust} 星尘</small>
                   </div>
                   {r.for_student && <p className="quote">{r.for_student}</p>}
                 </div>
@@ -119,6 +132,7 @@ export function Student() {
 }
 function Shop() {
   const { s, reload, notify } = useApp()
+  const [tab, choose] = useState('avatars')
   const [id, set] = useState(null),
     [busy, wait] = useState(false),
     [err, fail] = useState('')
@@ -140,50 +154,170 @@ function Shop() {
   return (
     <div className="stack roomy">
       <div className="panel stack">
-        <h2 className="row">
-          <Sparkles className="gold" />
-          {s.wallet.balance} 课程星尘
-        </h2>
-        <small>每颗课堂星可积累 1 星尘。用星尘兑换个人头像，随时可免费换回校徽或已拥有的头像。</small>
+        <div className="row spread wrap">
+          <h2 className="row tight">
+            <Sparkles className="gold" />
+            {s.wallet.balance} 课程星尘
+          </h2>
+          <small>总计 {s.wallet.total} 星尘</small>
+        </div>
+        <div className="dust-rule">
+          <b>出勤 6 星 +3</b>
+          <b>出勤 5 星 +1</b>
+        </div>
+        <small>其他评分和缺勤不积星尘。兑换只扣剩余星尘，累计所得保留。</small>
+        {s.wallet.shortfall > 0 && (
+          <small>历史评分重新计算后，后续所得将先抵扣已兑换的 {s.wallet.shortfall} 星尘差额。</small>
+        )}
       </div>
-      <div className="shop">
-        {avatars.map((name, i) => (
-          <button
-            key={name}
-            className={'panel ' + (s.user.avatar === i ? 'worn' : '')}
-            onClick={() => {
-              fail('')
-              set(i)
-            }}
-          >
-            <Avatar id={i} />
-            <b>{name}</b>
-            <small>{s.user.avatar === i ? '使用中' : owned(i) ? '已拥有' : price(i) + ' 星尘'}</small>
-          </button>
+      <Seg
+        label="兑换类别"
+        options={{ avatars: '个性头像', gifts: '实物礼品' }}
+        value={tab}
+        onChange={choose}
+      />
+      {tab === 'gifts' ? (
+        <GiftShop />
+      ) : (
+        <>
+          <small>已拥有的头像和校徽都可以随时免费换用。</small>
+          <div className="shop">
+            {avatars.map((name, i) => (
+              <button
+                key={name}
+                className={'panel ' + (s.user.avatar === i ? 'worn' : '')}
+                onClick={() => {
+                  fail('')
+                  set(i)
+                }}
+              >
+                <Avatar id={i} />
+                <b>{name}</b>
+                <small>
+                  {s.user.avatar === i ? '使用中' : owned(i) ? '已拥有' : price(i) + ' 星尘'}
+                </small>
+              </button>
+            ))}
+          </div>
+          {id !== null && (
+            <Sheet title={avatars[id]} close={() => set(null)}>
+              <div className="stack center">
+                <Avatar id={id} />
+                <Notice>{err}</Notice>
+                <button
+                  className="primary full"
+                  disabled={busy || id === s.user.avatar || (!owned(id) && price(id) > s.wallet.balance)}
+                  onClick={buy}
+                >
+                  {id === s.user.avatar
+                    ? '正在使用'
+                    : owned(id)
+                      ? '使用头像'
+                      : price(id) > s.wallet.balance
+                        ? '星尘不足'
+                        : '兑换并使用 · ' + price(id) + ' 星尘'}
+                </button>
+              </div>
+            </Sheet>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+const giftIcons = { pen: PenLine, notebook: Notebook, award: Award }
+function GiftShop() {
+  const { s, reload, notify } = useApp()
+  const [order, select] = useState(null),
+    [busy, wait] = useState(false),
+    [err, fail] = useState('')
+  const chosen = gifts[order?.gift]
+  async function confirm() {
+    if (busy) return
+    wait(true)
+    try {
+      await api('gift', order)
+      select(null)
+      await reload()
+      notify('兑换成功，请向班主任领取礼品')
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <>
+      <div className="gift-grid">
+        {Object.entries(gifts).map(([gift, { name, price }]) => {
+          const Icon = giftIcons[gift],
+            gap = price - s.wallet.balance
+          return (
+            <div className="panel row gift-item" key={gift}>
+              <span className={'reward-icon ' + gift}>
+                <Icon size={25} />
+              </span>
+              <div className="grow">
+                <h3>{name}</h3>
+                <small>{price} 星尘</small>
+              </div>
+              <button
+                className="soft"
+                disabled={gap > 0 || !s.term}
+                aria-label={'兑换' + name}
+                onClick={() => {
+                  fail('')
+                  select({
+                    gift,
+                    term: s.term.id,
+                    request: crypto.getRandomValues(new Uint32Array(4)).join('-'),
+                  })
+                }}
+              >
+                {!s.term ? '未开学' : gap > 0 ? '还差 ' + gap : '兑换'}
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      <section className="panel stack">
+        <h3>我的兑换记录</h3>
+        {s.orders.length === 0 && <small>还没有兑换实物。兑换后由班主任发放。</small>}
+        {s.orders.map((g) => (
+          <div key={g.id} className="line row spread">
+            <div>
+              <b>
+                {gifts[g.gift].name} · {g.price} 星尘
+              </b>
+              <small>{g.created} 兑换</small>
+              {g.delivered && <small>{g.delivered} 发放</small>}
+            </div>
+            <span className={g.delivered ? 'hint' : 'pending'}>
+              {g.delivered ? '已发放' : '待班主任发放'}
+            </span>
+          </div>
         ))}
-      </div>
-      {id !== null && (
-        <Sheet title={avatars[id]} close={() => set(null)}>
-          <div className="stack center">
-            <Avatar id={id} />
+      </section>
+      {chosen && (
+        <Sheet title={'兑换' + chosen.name} close={() => !busy && select(null)}>
+          <div className="stack">
+            <p>
+              使用 {chosen.price} 星尘兑换一份{chosen.name}，兑换后剩余 {s.wallet.balance - chosen.price}{' '}
+              星尘。
+            </p>
+            <small>班主任会收到发放待办，请线下领取。</small>
             <Notice>{err}</Notice>
             <button
-              className="primary full"
-              disabled={busy || id === s.user.avatar || (!owned(id) && price(id) > s.wallet.balance)}
-              onClick={buy}
+              className="primary"
+              disabled={busy || s.wallet.balance < chosen.price}
+              onClick={confirm}
             >
-              {id === s.user.avatar
-                ? '正在使用'
-                : owned(id)
-                  ? '使用头像'
-                  : price(id) > s.wallet.balance
-                    ? '星尘不足'
-                    : '兑换并使用 · ' + price(id) + ' 星尘'}
+              确认兑换 · {chosen.price} 星尘
             </button>
           </div>
         </Sheet>
       )}
-    </div>
+    </>
   )
 }
 function Growth() {
@@ -198,7 +332,7 @@ function Growth() {
       courses: list.length,
       lessons: rows.filter((r) => r.stars).length,
       excellent: rows.filter((r) => r.stars === 6).length,
-      earned: rows.reduce((a, r) => a + r.stars, 0),
+      earned: rows.reduce((a, r) => a + r.dust, 0),
     }
   })
   const metrics = [

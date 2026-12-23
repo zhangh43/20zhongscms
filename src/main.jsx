@@ -16,21 +16,27 @@ import {
   Store,
   IdCard,
   RefreshCw,
+  ClipboardList,
+  Sparkles,
+  Check,
 } from 'lucide-react'
+import { themes } from '../shared/catalog'
 import { AppContext, useApp, roleNames, Crest, api, Notice, Password, Sheet } from './ui'
 import { Admin } from './admin'
 import { Teacher } from './teacher'
 import { Leader, Album } from './leader'
-import { Head } from './head'
+import { Head, ClassDust } from './head'
+import { Survey } from './survey'
 import { Student, Avatar } from './student'
 import './main.css'
+import './activities.css'
 
 const nav = {
-  principal: ['overview', 'courses', 'tasks', 'photos', 'term'],
+  principal: ['overview', 'courses', 'tasks', 'photos', 'survey', 'term'],
   admin: ['users'],
   teacher: ['teach', 'photos'],
-  head: ['follow'],
-  student: ['mine', 'photos', 'growth', 'store'],
+  head: ['follow', 'photos', 'dust'],
+  student: ['mine', 'photos', 'growth', 'store', 'survey'],
 }
 nav.director = nav.principal
 const pages = {
@@ -44,6 +50,8 @@ const pages = {
   mine: ['课程', BookOpen, '我的课程'],
   store: ['商城', Store, '星尘商城'],
   growth: ['成长', IdCard, '学期成长卡'],
+  survey: ['问卷', ClipboardList, '期末问卷'],
+  dust: ['星尘', Sparkles, '班级星尘'],
   users: ['用户', UsersRound, '用户管理'],
 }
 
@@ -117,6 +125,43 @@ function Login({ enter, initial }) {
     </main>
   )
 }
+function ThemePicker() {
+  const { s, changeTheme } = useApp()
+  const [busy, wait] = useState(false),
+    [error, fail] = useState('')
+  async function pick(theme) {
+    wait(true)
+    fail('')
+    try {
+      const result = await api('theme', { theme })
+      changeTheme(result.theme)
+    } catch (e) {
+      fail(e.message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <section className="theme-picker stack tight">
+      <div className="row spread">
+        <h3>背景主题</h3>
+        <small>{busy ? '保存中…' : '按账号保存'}</small>
+      </div>
+      <div className="swatches">
+        {Object.entries(themes).map(([key, name]) => {
+          const active = (s.user.theme || 'white') === key
+          return (
+            <button key={key} disabled={busy} aria-pressed={active} onClick={() => pick(key)}>
+              <span className={'swatch ' + key}>{active && <Check size={17} />}</span>
+              {name}
+            </button>
+          )
+        })}
+      </div>
+      <Notice>{error}</Notice>
+    </section>
+  )
+}
 function Settings({ close, first, logout }) {
   const { s, reload, notify } = useApp()
   const [err, set] = useState(''),
@@ -148,7 +193,9 @@ function Settings({ close, first, logout }) {
           <small>用户名 {s.user.username}</small>
         </div>
       </div>
+      {!first && <ThemePicker />}
       <form onSubmit={submit} className="stack">
+        {!first && <h3>修改密码</h3>}
         <p className="hint">密码至少 8 位，可以使用纯数字。</p>
         <Password name="original" placeholder="原密码" />
         <Password auto="new-password" placeholder="新密码" />
@@ -187,13 +234,23 @@ function App() {
     timer.current = setTimeout(() => say(''), 3500)
   }
   function navigate(next) {
+    if (next === 'survey' && leader) reload(false, true)
     go(next)
     window.scrollTo(0, 0)
   }
-  async function load({ view = '', term = '', fresh = false, quiet = false } = {}) {
+  async function load({
+    view = '',
+    term = '',
+    album = '',
+    fresh = false,
+    quiet = false,
+    report = page === 'survey',
+  } = {}) {
     const id = ++seq.current
     try {
-      const result = await api('state?' + new URLSearchParams({ view, term }))
+      const result = await api(
+        'state?' + new URLSearchParams({ view, term, album, report: report ? '1' : '0' }),
+      )
       if (id !== seq.current) return
       if (fresh) {
         go(nav[result.role][0])
@@ -223,13 +280,19 @@ function App() {
       }
     }
   }
-  const reload = (quiet = false) =>
-    load({ view: s.role, term: s.term?.active ? '' : s.term?.id || '', quiet })
+  const reload = (quiet = false, report = page === 'survey') =>
+    load({
+      view: s.role,
+      term: s.term?.active ? '' : s.term?.id || '',
+      album: s.albumTerm && !s.albumTerm.active ? s.albumTerm.id : '',
+      quiet,
+      report,
+    })
   useEffect(() => {
     load({ fresh: true })
   }, [])
   useEffect(() => {
-    if (!s || !['principal', 'director', 'head'].includes(s.role) || page === 'term') return
+    if (!s || !['principal', 'director', 'head', 'student'].includes(s.role) || page === 'term') return
     const refresh = () => {
       if (!document.hidden && !document.querySelector('dialog[open]')) reload(true)
     }
@@ -256,6 +319,11 @@ function App() {
   const { role, user } = s
   const showSettings = () => open('normal')
   const leader = role === 'principal' || role === 'director'
+  const headAlbum = role === 'head' && page === 'photos'
+  const displayedTerm = headAlbum ? s.albumTerm : s.term
+  function changeTheme(theme) {
+    set((prev) => (prev?.user.id === user.id ? { ...prev, user: { ...prev.user, theme } } : prev))
+  }
   const other = role === 'head' ? 'teacher' : 'head'
   const switcher = user.dual && (
     <button className="small link" onClick={() => load({ view: other, fresh: true })}>
@@ -264,8 +332,10 @@ function App() {
     </button>
   )
   return (
-    <AppContext.Provider value={{ s, kind, setKind, go: navigate, page, reload, notify, load }}>
-      <div className={'shell ' + kind}>
+    <AppContext.Provider
+      value={{ s, kind, setKind, go: navigate, page, reload, notify, load, changeTheme }}
+    >
+      <div className={'shell ' + kind} data-theme={user.theme || 'white'}>
         <aside>
           <div className="brand row">
             <Crest />
@@ -275,17 +345,25 @@ function App() {
             {nav[role].map((k) => {
               const [label, Icon, full] = pages[k]
               return (
-                <button key={k} className={page === k ? 'selected' : ''} onClick={() => navigate(k)}>
+                <button
+                  key={k}
+                  aria-label={full}
+                  disabled={role === 'student' && k === 'survey' && !s.term?.survey_open}
+                  className={page === k ? 'selected' : ''}
+                  onClick={() => navigate(k)}
+                >
                   <Icon />
                   <span className="mobile">{label}</span>
                   <span className="desktop">{full}</span>
                 </button>
               )
             })}
-            <button className="mobile" onClick={showSettings}>
-              <Settings2 />
-              我的
-            </button>
+            {!leader && (
+              <button className="mobile" onClick={showSettings}>
+                <Settings2 />
+                我的
+              </button>
+            )}
           </nav>
           <div className="side-bottom">
             <p>北京市第二十中学新都校区</p>
@@ -306,27 +384,29 @@ function App() {
                 <Crest />
                 新都课堂
               </span>
-              <span className="desktop">{s.term?.title || '北京市第二十中学新都校区'}</span>
+              <span className="desktop">{displayedTerm?.title || '北京市第二十中学新都校区'}</span>
             </div>
             <div className="row">
               {switcher}
               <button className="icon" aria-label="刷新" onClick={() => reload()}>
                 <RefreshCw size={17} />
               </button>
-              <button className="row account" onClick={showSettings}>
+              <button className="row account" aria-label="个人设置" onClick={showSettings}>
                 <Avatar id={user.avatar} />
                 {user.name}
-                <ChevronRight size={15} />
+                {leader ? <Settings2 size={16} /> : <ChevronRight size={15} />}
               </button>
             </div>
           </header>
           <div className="row spread headline">
             <h1>{pages[page]?.[2]}</h1>
-            {leader && s.terms.length > 0 ? (
+            {(leader || headAlbum) && s.terms.length > 0 ? (
               <select
                 aria-label="切换学期"
-                value={s.term?.id}
-                onChange={(e) => load({ term: e.target.value })}
+                value={displayedTerm?.id}
+                onChange={(e) =>
+                  load(headAlbum ? { view: 'head', album: e.target.value } : { term: e.target.value })
+                }
               >
                 {s.terms.map((t) => (
                   <option key={t.id} value={t.id}>
@@ -339,9 +419,13 @@ function App() {
               <span className="sub">{roleNames[role]}</span>
             )}
           </div>
-          <div key={role + '-' + s.term?.id + '-' + page}>
+          <div className="workspace" key={role + '-' + displayedTerm?.id + '-' + page}>
             {page === 'photos' ? (
               <Album />
+            ) : page === 'survey' ? (
+              <Survey />
+            ) : page === 'dust' ? (
+              <ClassDust />
             ) : leader ? (
               <Leader />
             ) : role === 'admin' ? (

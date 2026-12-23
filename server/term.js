@@ -24,7 +24,7 @@ export async function importTerm(db, user, b) {
   valid(students.length <= 5000 && courses.length <= 500, '请缩小单次导入范围')
   await query('SELECT pg_advisory_xact_lock(202021)')
   valid(!(await one('SELECT id FROM terms WHERE title=$1', [title])), '该学期已经存在，请勿重复导入')
-  await query('UPDATE terms SET active=false WHERE active')
+  await query('UPDATE terms SET active=false,survey_open=false WHERE active')
   const { id } = await one(
     'INSERT INTO terms(title,starts,ends,preview) VALUES($1,$2,$3,$4) RETURNING id',
     [title, start, end, JSON.stringify(preview)],

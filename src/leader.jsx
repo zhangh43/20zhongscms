@@ -294,7 +294,7 @@ export function Album() {
   const [selected, pick] = useState(''),
     [metric, set] = useState('photos')
   if (!s.term) return <Empty text="学期尚未开启" />
-  const m = measure(s, kind)
+  const m = measure(s.albumTerm ? { ...s, term: s.albumTerm } : s, kind)
   const options = m.courses,
     active = options.find((c) => String(c.id) === selected)
   const list = s.photos.filter((p) =>
@@ -317,7 +317,7 @@ export function Album() {
           ))}
         </select>
       </div>
-      {['director', 'principal'].includes(s.role) && (
+      {['director', 'principal', 'head'].includes(s.role) && (
         <section className="panel stack">
           <div className="row spread">
             <h3>

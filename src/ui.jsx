@@ -166,9 +166,9 @@ export function Seg({ options, value, onChange, label }) {
   )
 }
 export function Toggle() {
-  const { kind, setKind, s } = useApp()
+  const { kind, setKind, s, page } = useApp()
   const options =
-    s.role === 'head'
+    s.role === 'head' && page === 'follow'
       ? Object.fromEntries(
           Object.entries(kinds).map(([key, label]) => {
             const open = s.tasks.filter((t) => t.system === key && !t.closed).length

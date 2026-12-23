@@ -192,9 +192,23 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
   await a.click('已处理 3')
   await a.has('其他：临时参加家长会')
   await a.has('病假')
+  await a.click('班级星尘')
+  await a.has('学生星尘 · 3 人')
+  assert.deepEqual(
+    [...a.d.querySelectorAll('.dust-table tbody tr:first-child td')].map((cell) => cell.textContent),
+    ['同学甲一班', '3', '3'],
+  )
+  await a.click('精彩瞬间')
+  await a.has('查看各课程照片统计')
   a.w.close()
+  // 另有六次六星记录，学生共积累 21 星尘。
+  await db.exec(`WITH past AS (
+    INSERT INTO lessons(course,day,version) SELECT 1,current_date-i,1 FROM generate_series(2,7) i RETURNING id
+  ) INSERT INTO ratings(lesson,student,room,stars,for_student,for_head)
+    SELECT past.id,a.id,'一班',6,'','' FROM past,accounts a WHERE a.name='同学甲'`)
   const st = await open('同学甲')
-  await st.has('6 星尘')
+  await st.has('21 星尘')
+  assert.ok(st.find('nav [aria-label="期末问卷"]').disabled)
   for (const location of ['.brand', '.top .mobile', '.student', '.account']) {
     assert.equal(st.find(location + ' .crest img').getAttribute('src'), './20_logo.png')
   }
@@ -202,7 +216,7 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
   await st.click('橘子猫')
   await st.click('兑换并使用')
   await st.has('头像已更新')
-  await st.has('1 课程星尘')
+  await st.has('16 课程星尘')
   assert.ok(st.find('.account .mascot[aria-label="橘子猫"]'))
   assert.ok(st.find('.brand .crest img'))
   assert.ok(st.find('.top .mobile .crest img'))
@@ -210,14 +224,45 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
   await st.click('使用头像')
   await st.until(() => st.find('.account .crest img'))
   assert.ok(st.find('.shop .worn .crest img'))
-  await st.has('1 课程星尘')
+  await st.has('16 课程星尘')
   await st.click('橘子猫')
   await st.click('使用头像')
   await st.until(() => st.find('.account .mascot'))
+  await st.has('16 课程星尘')
+  await st.click('实物礼品')
+  await st.has('求实奖状')
+  assert.ok(st.find('[aria-label="兑换笔记本"]').disabled)
+  await st.click('兑换签字笔')
+  await st.click('确认兑换')
+  await st.has('待班主任发放')
   await st.has('1 课程星尘')
+  await st.has('总计 21 星尘')
+  await st.click('个人设置')
+  for (const [label, key] of [
+    ['梵高星空', 'starry'],
+    ['浅绿色', 'mint'],
+    ['白色', 'white'],
+    ['紫罗兰', 'violet'],
+  ]) {
+    await st.click(label)
+    await st.until(() => st.find('.shell').dataset.theme === key)
+  }
+  await st.click('关闭')
   await st.click('学期成长卡')
   await st.has('保存成长卡')
-  st.w.close()
+  a = await open(null, null, a.client)
+  await a.click('班主任')
+  await a.has('实物待发放 · 1')
+  await a.click('登记发放')
+  await a.click('确认已发放')
+  await a.has('已记录发放')
+  await a.click('班级星尘')
+  await a.has('本学期已发放 · 1')
+  assert.deepEqual(
+    [...a.d.querySelectorAll('.dust-table tbody tr:first-child td')].map((cell) => cell.textContent),
+    ['同学甲一班', '21', '1'],
+  )
+  a.w.close()
   const mg = await open('苗禾')
   await mg.has('班主任跟进')
   await mg.click('班主任督办')
@@ -230,6 +275,35 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
   await mg.has('音乐厅')
   await mg.click('学期管理')
   await mg.has('开启新学期')
+  await mg.click('期末问卷')
+  await mg.click('开启问卷')
+  await mg.has('正在收集反馈')
+  await st.click('刷新')
+  await st.until(() => !st.find('nav [aria-label="期末问卷"]').disabled)
+  assert.equal(st.find('.shell').dataset.theme, 'violet')
+  await st.click('我的课程')
+  await st.click('期末问卷已开放')
+  await st.click('开始填写')
+  assert.ok(st.find('.questionnaire button[type=submit]').disabled)
+  for (let i = 1; i <= 6; i++) await st.click('第' + i + '题 5 星')
+  st.find('[name=suggestion]').value = '希望多练习合唱'
+  st.find('[name=message]').value = '谢谢老师'
+  await st.click('提交问卷')
+  await st.has('感谢你的反馈')
+  await st.has('已提交')
+  await mg.click('刷新')
+  await mg.has('已收回 1 / 3 份')
+  await mg.has('希望多练习合唱')
+  await mg.has('谢谢老师')
+  assert.equal(mg.find('.score-line b').textContent, '5.0')
+  await mg.click('关闭问卷')
+  await mg.has('问卷未开放')
+  await st.click('刷新')
+  await st.has('本学期问卷暂未开放')
+  await st.click('星尘商城')
+  await st.click('实物礼品')
+  await st.has('已发放')
+  st.w.close()
   mg.w.close()
   const ad = await open('admin', 'xindu123321!')
   await ad.click('新增用户')

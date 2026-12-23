@@ -3,6 +3,7 @@ WORKDIR /app
 COPY package*.json ./
 RUN npm ci --no-audit --no-fund
 COPY src ./src
+COPY shared ./shared
 COPY public ./public
 COPY scripts ./scripts
 COPY 20_logo.png ./
@@ -16,6 +17,7 @@ COPY --from=build /app/dist ./dist
 COPY package.json ./
 COPY migrations ./migrations
 COPY server ./server
+COPY shared ./shared
 USER node
 EXPOSE 2020
 CMD ["node", "server/index.js"]

@@ -98,15 +98,15 @@ export async function photo({ one }, u, id, thumb) {
     `SELECT p.${thumb ? 'thumb' : 'data'} AS image FROM photos p JOIN lessons l ON l.id=p.lesson
     WHERE p.id=$1 AND ($2 OR EXISTS(SELECT 1 FROM teaching WHERE course=l.course AND teacher=$3)
     OR EXISTS(SELECT 1 FROM roster WHERE course=l.course AND student=$3))`,
-    [id, leader(u), u.id],
+    [id, leader(u) || can(u, 'head'), u.id],
   )
   check(row)
   return Buffer.from(row.image)
 }
 export async function wallet({ one }, id) {
   return one(
-    `SELECT (COALESCE((SELECT sum(stars) FROM ratings WHERE student=$1),0)
-    - COALESCE(sum(price),0))::int AS balance,COALESCE(array_agg(avatar),'{}') AS owned FROM purchases WHERE student=$1`,
+    `SELECT total,balance,shortfall,ARRAY(SELECT avatar FROM purchases WHERE student=$1 ORDER BY avatar) AS owned
+     FROM student_wallet WHERE student=$1`,
     [id],
   )
 }

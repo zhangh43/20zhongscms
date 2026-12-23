@@ -16,3 +16,5 @@
 **/*.dump
 **/.env*
 **/.DS_Store
+!shared/
+!shared/*.js

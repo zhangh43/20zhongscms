@@ -109,11 +109,13 @@ const ratings = lessons
     day: l.day,
     student: 10,
     stars: i % 3 === 0 ? 6 : 5,
+    dust: i % 3 === 0 ? 3 : 1,
     for_student: i === 0 ? '传球进步很大，继续加油！' : '',
   }))
 const term = {
   id: 1,
   active: true,
+  survey_open: true,
   starts: '2026-09-01',
   ends: '2027-01-31',
   title: '2026–2027 第一学期',
@@ -130,7 +132,29 @@ const example = {
   ratings,
   roster,
   photos: [],
-  wallet: { balance: 37, owned: [1] },
+  wallet: { total: 57, balance: 37, owned: [1] },
+  balances: [0, 6].map((i) => ({
+    name: students[i],
+    student: i + 10,
+    room: rooms[0].name,
+    total: 57 - i,
+    balance: i ? 51 : 37,
+  })),
+  orders: [
+    {
+      id: 101,
+      student: 10,
+      name: students[0],
+      room: rooms[0].name,
+      title: term.title,
+      gift: 'pen',
+      price: 15,
+      created: '2026-10-11 15:30',
+      delivered: null,
+    },
+  ],
+  answers: [],
+  surveyLoaded: true,
   notes: [],
 }
 const html = readFileSync('dist/index.html', 'utf8')
@@ -167,13 +191,24 @@ const data=${JSON.stringify(example)}, select=document.querySelector('#role-sele
 const role=location.hash.substring(1)||'login'
 select.value=role
 select.onchange=()=>{location.hash=select.value;location.reload()}
-window.fetch=async path=>{
+window.fetch=async (path,opts)=>{
+  if(path==='/api/theme'){
+    data.user.theme=JSON.parse(opts.body).theme
+    return {ok:true,status:200,json:async()=>({theme:data.user.theme})}
+  }
   if(path.startsWith('/api/state')){
     if(role==='login')return {ok:false,status:401,json:async()=>({})}
     data.role=role
     data.user=data.users.find(u=>u.role===role)
     if(['student','teacher'].includes(role))data.courses=data.courses.filter(c=>[1,6].includes(c.id))
-    if(role==='head'){data.rooms=data.rooms.slice(0,1);data.tasks=data.tasks.filter(t=>t.room===data.rooms[0].name)}
+    if(role==='head'){data.albumTerm=data.term;data.rooms=data.rooms.slice(0,1);data.tasks=data.tasks.filter(t=>t.room===data.rooms[0].name)}
+    if(['director','principal'].includes(role)){
+      data.answers=data.courses.flatMap(c=>Array.from({length:8},(_,i)=>({
+        course:c.id,scores:[5,4,4+(i%2),3+(i%3),5,4+(i%2)],
+        suggestion:c.id===1&&i===0?'希望多安排一些小组比赛。':'',
+        message:c.id===1&&i===0?'谢谢老师耐心地帮我练习发球。':''
+      })))
+    }
     return {ok:true,status:200,json:async()=>data}
   }
   return {ok:false,status:403,json:async()=>({error:'只读预览，请在本地服务中操作'})}
@@ -183,6 +218,7 @@ window.fetch=async path=>{
   )
   .replaceAll('./20_logo.png', crest)
   .replaceAll('./avatars.webp', file('avatars.webp', 'image/webp'))
+  .replaceAll('./starry.webp', file('starry.webp', 'image/webp'))
   .replaceAll('./campus.webp', campus)
 mkdirSync('.local', { recursive: true })
 writeFileSync('.local/preview.html', page)

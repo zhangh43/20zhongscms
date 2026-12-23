@@ -5,6 +5,7 @@ import { check, valid, hash, verify, digest, field, transact } from './common.js
 import { importTerm, manage } from './term.js'
 import { lesson, photo, closeTasks, avatar } from './lesson.js'
 import { state } from './state.js'
+import { answer, deliver, gift, survey, theme } from './activities.js'
 
 const actions = {
   import: importTerm,
@@ -13,6 +14,11 @@ const actions = {
   upload: (db, u, b) => lesson(db, u, b, true),
   close: closeTasks,
   avatar,
+  survey,
+  answer,
+  gift,
+  deliver,
+  theme,
 }
 const attempts = new Map()
 export function createApp(pool) {
@@ -72,7 +78,7 @@ export function createApp(pool) {
       if (req.path === '/state')
         await db.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY')
       const u = await db.one(
-        `SELECT a.id,a.name,a.username,a.role,a.dual,a.initial,a.avatar FROM sessions s
+        `SELECT a.id,a.name,a.username,a.role,a.dual,a.initial,a.avatar,a.theme FROM sessions s
         JOIN accounts a ON a.id=s.uid WHERE s.token=$1 AND s.expires>now() AND NOT a.deleted`,
         [token],
       )
@@ -115,11 +121,9 @@ export function createApp(pool) {
   app.use((e, req, res, next) => {
     if (e.code === '23505') return res.status(409).json({ error: '账号、学号或学期重复，请核实后再试' })
     if (!e.status) console.error(e.code || e.name, e.stack?.split('\n')[1])
-    res
-      .status(e.status || 500)
-      .json({
-        error: e.status === 413 ? '文件总大小超出限制' : e.status ? e.message : '操作未完成，请稍后重试',
-      })
+    res.status(e.status || 500).json({
+      error: e.status === 413 ? '文件总大小超出限制' : e.status ? e.message : '操作未完成，请稍后重试',
+    })
   })
   return app
 }
