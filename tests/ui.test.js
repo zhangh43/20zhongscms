@@ -277,12 +277,28 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
      VALUES(1,'elective','绘画',1,'艺术','下午',$1,'美术室')`,
     [[weekday]],
   )
+  const coTeacher = await add('合教老师', 'teacher')
+  await db.query('INSERT INTO teaching(course,teacher) VALUES(2,$1)', [coTeacher.id])
   const selectedKind = (client) =>
     client.find('[aria-label="课程体系"] [aria-pressed="true"]').textContent
+  async function checkRanking(client, title, count, course) {
+    const panel = client.find('.dash-grid section')
+    assert.equal(panel.querySelector('h2').textContent, title)
+    assert.equal(panel.querySelector('small').textContent, count)
+    for (const metric of ['评价率', '每节照片', '照片总数']) {
+      const tab = [...panel.querySelectorAll('.seg button')].find((b) => b.textContent === metric)
+      tab.click()
+      await client.until(() => tab.getAttribute('aria-pressed') === 'true')
+      assert.deepEqual([...panel.querySelectorAll('.bars span')].map((n) => n.textContent), [course])
+      assert.doesNotMatch(panel.textContent, /任课教师|合教老师/)
+    }
+  }
   const mg = await open('苗禾')
   await mg.has('班主任跟进')
   assert.equal(selectedKind(mg), '社团')
+  await checkRanking(mg, '社团评比', '1 个社团', '合唱')
   await mg.click('选修课')
+  await checkRanking(mg, '选修课评比', '1 门选修课', '初一 · 绘画')
   await mg.click('刷新')
   assert.equal(selectedKind(mg), '选修课')
   await mg.click('社团')

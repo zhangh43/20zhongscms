@@ -1264,6 +1264,15 @@ details small {
   }
 }
 @media (max-width: 720px) {
+  .dash-grid .bars > div {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px 12px;
+  }
+  .dash-grid .bars > div > div {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    height: 8px;
+  }
   .login {
     background: #fff;
     padding: 0;

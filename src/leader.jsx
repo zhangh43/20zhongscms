@@ -77,7 +77,7 @@ export function Leader() {
   )
 }
 function Overview({ m }) {
-  const { s, kind, go } = useApp()
+  const { kind, go } = useApp()
   const [chart, pick] = useState('rate')
   return (
     <div className="stack roomy">
@@ -92,18 +92,18 @@ function Overview({ m }) {
       <div className="dash-grid">
         <section className="panel stack">
           <div className="row spread">
-            <h2>教师评比</h2>
-            <small>{m.teachers.length} 位教师</small>
+            <h2>{kinds[kind]}评比</h2>
+            <small>{m.courses.length} {kind === 'club' ? '个社团' : '门选修课'}</small>
           </div>
           <Seg
             value={chart}
             onChange={pick}
             options={{ rate: '评价率', avg: '每节照片', photos: '照片总数' }}
           />
-          <Bars rows={m.teachers} metric={chart} />
+          <Bars rows={m.courses} metric={chart} />
           <small>
             评价率按截至今日周课表计算，计划内已评价 {m.hit} / {m.planned}{' '}
-            节。合教教师共享评价结果。每节照片数按有记录课次计算，含零照片课次。
+            节。多人合教的课程只统计一次。每节照片数按有记录课次计算，含零照片课次。
           </small>
         </section>
         <section className="panel stack">
@@ -162,7 +162,7 @@ function Bars({ rows, metric }) {
         .sort((a, b) => value(b) - value(a))
         .map((a) => (
           <div key={a.id}>
-            <span>{a.grade ? className(a) : a.name}</span>
+            <span>{className(a)}</span>
             <div>
               <i style={{ width: (100 * value(a)) / max + '%' }} />
             </div>
