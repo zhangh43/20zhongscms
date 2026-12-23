@@ -55,6 +55,14 @@ const pages = {
   users: ['用户', UsersRound, '用户管理'],
 }
 
+function initialKind({ role, tasks, courses, today }) {
+  if (role === 'director' || role === 'principal') return 'club'
+  if (role === 'head') return tasks.find((t) => !t.closed)?.system || 'club'
+  const weekday = new Date(today).getUTCDay() || 7
+  const pick = courses.find((c) => c.days?.includes(weekday)) || courses[0]
+  return pick?.kind || 'club'
+}
+
 function Login({ enter, initial }) {
   const [error, setError] = useState(initial),
     [busy, setBusy] = useState(false),
@@ -254,13 +262,7 @@ function App() {
       if (id !== seq.current) return
       if (fresh) {
         go(nav[result.role][0])
-        const weekday = new Date(result.today).getUTCDay() || 7
-        const pick = result.courses.find((c) => c.days?.includes(weekday)) || result.courses[0]
-        setKind(
-          result.role === 'head'
-            ? result.tasks.find((t) => !t.closed)?.system || 'club'
-            : pick?.kind || 'club',
-        )
+        setKind(initialKind(result))
         if (result.user.initial && !s) open('first')
       }
       set(result)

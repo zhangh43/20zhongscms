@@ -32,10 +32,15 @@ test('分开统计合教、计划课次和零照片课次', () => {
     photos: [{ course: 1 }, { course: 2 }],
   }
   const m = measure(fixture, 'club')
+  assert.equal(m.planned, 2)
+  assert.equal(m.hit, 1)
   assert.equal(m.rate, '50%')
   assert.equal(m.avg, '0.5')
   assert.equal(m.teachers.length, 2)
   assert.equal(m.teachers[1].rate, '50%')
+  const monday = { ...fixture, today: '2026-09-07', lessons: [{ course: 1, day: '2026-09-07', version: 0 }] }
+  assert.equal(measure(monday, 'club').rate, '0%')
+  assert.equal(measure({ ...monday, today: '2026-09-06' }, 'club').rate, '—')
   const csv = report(m, '=TEST', '社团')
   assert.ok(csv.includes('合唱') && !csv.includes('剪纸') && csv.includes("'=TEST"))
 })
@@ -96,6 +101,7 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
     })
     const w = dom.window,
       d = w.document
+    t.after(() => w.close())
     Object.defineProperty(w, 'innerWidth', { value: 375 })
     w.scrollTo = () => {}
     w.fetch = async (path, opts) => {
@@ -263,8 +269,26 @@ test('移动端页面操作与 Express、PostgreSQL 交互', async (t) => {
     ['同学甲一班', '21', '1'],
   )
   a.w.close()
+  // 当天只有选修课，管理层仍应默认查看社团。
+  const weekday = new Date(today()).getUTCDay() || 7
+  await db.query('UPDATE courses SET days=$1 WHERE id=1', [[(weekday % 7) + 1]])
+  await db.query(
+    `INSERT INTO courses(term,kind,name,grade,category,schedule,days,location)
+     VALUES(1,'elective','绘画',1,'艺术','下午',$1,'美术室')`,
+    [[weekday]],
+  )
+  const selectedKind = (client) =>
+    client.find('[aria-label="课程体系"] [aria-pressed="true"]').textContent
   const mg = await open('苗禾')
   await mg.has('班主任跟进')
+  assert.equal(selectedKind(mg), '社团')
+  await mg.click('选修课')
+  await mg.click('刷新')
+  assert.equal(selectedKind(mg), '选修课')
+  await mg.click('社团')
+  const principal = await open('张万祥')
+  assert.equal(selectedKind(principal), '社团')
+  principal.w.close()
   await mg.click('班主任督办')
   await mg.click('0 未处理')
   await mg.has('其他：临时参加家长会')
